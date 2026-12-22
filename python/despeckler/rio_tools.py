@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+from rasterio.enums import MaskFlags
 from rasterio.io import DatasetReader, DatasetWriter
 from rasterio.shutil import copy as copy_raster
 from rasterio.windows import Window
@@ -53,8 +54,11 @@ def round_mantissa(image: np.ndarray, bits: int) -> np.ndarray:
 
 def read_float32(src: DatasetReader, band: int, window: Window | None = None) -> np.ndarray:
     image = src.read(band, window=window, out_dtype='float32')
-    if src.nodata is not None:
+    flags = src.mask_flag_enums[band - 1]
+    if MaskFlags.nodata in flags:
         image[image == src.nodata] = np.nan
+    elif MaskFlags.all_valid not in flags:
+        image[src.read_masks(band, window=window) == 0] = np.nan
     return image
 
 

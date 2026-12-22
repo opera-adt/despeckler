@@ -166,6 +166,18 @@ def test_a_finite_nodata_value_becomes_nan(rtc_crop: np.ndarray, tmp_path: Path)
     assert np.array_equal(rio_tools.read_band(out)[0], despeckle_homomorphic(rtc_crop), equal_nan=True)
 
 
+def test_an_internal_mask_becomes_nan(tmp_path: Path) -> None:
+    image = speckle((64, 80))
+    valid = np.ones(image.shape, bool)
+    valid[10:30, 5:50] = False
+    src = write_tif(tmp_path / 'in.tif', image, nodata=None)
+    with rasterio.Env(GDAL_TIFF_INTERNAL_MASK=True), rasterio.open(src, 'r+') as dst:
+        dst.write_mask(valid)
+    masked, _ = rio_tools.read_band(src)
+    assert np.array_equal(np.isnan(masked), ~valid)
+    assert np.array_equal(masked[valid], image[valid])
+
+
 def test_rejects_an_unknown_method_or_argument(rtc_crop: np.ndarray, tmp_path: Path) -> None:
     src = write_tif(tmp_path / 'in.tif', rtc_crop)
     with pytest.raises(ValueError, match='method must be one of'):

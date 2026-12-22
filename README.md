@@ -15,12 +15,17 @@ in dB from −30 to −8. Left, the input; middle, total variation in dB, `despe
 right, BM3D, `despeckle_bm3d(hv, looks=4.05)`, with the looks measured on the image as in
 [`2_nisar_gcov.ipynb`](https://github.com/opera-adt/despeckler/blob/main/notebooks/2_nisar_gcov.ipynb).
 
-| function | what it does |
-|---|---|
-| `denoise_tv_bregman(image, weight)` | Split-Bregman TV denoising, with the arguments and results of scikit-image |
-| `despeckle_homomorphic(image, weight)` | SAR intensity: clip, `10 log10`, TV, `10 ** (x / 10)` |
-| `despeckle_midal(image, looks, weight)` | SAR intensity: Gamma likelihood with a TV prior (MIDAL / MuLoG) |
-| `despeckle_bm3d(image, looks)` | SAR intensity: Gamma likelihood with a BM3D prior (MuLoG) |
+| call | takes and returns | what it does |
+|---|---|---|
+| `despeckle_homomorphic(gamma0, weight)` | γ⁰ in linear power | clip, `10 log10`, TV, `10 ** (x / 10)` |
+| `despeckle_midal(gamma0, looks, weight)` | γ⁰ in linear power | Gamma likelihood with a TV prior (MIDAL / MuLoG) |
+| `despeckle_bm3d(gamma0, looks)` | γ⁰ in linear power | Gamma likelihood with a BM3D prior (MuLoG) |
+| `denoise_tv_bregman(image, weight)` | any image, such as γ⁰ in dB, in its own units | Split-Bregman TV, with the arguments and results of scikit-image |
+
+`gamma0` is one band of backscatter in linear power, not dB: the RTC γ⁰ of NISAR GCOV or OPERA RTC-S1 as
+delivered. Pass it straight in: the three `despeckle_` routines take the log themselves and return linear
+power. Any other intensity in linear power, such as σ⁰ or β⁰, works the same. In the signatures the argument
+is named `image`.
 
 All four take a 2-D array, solve it in overlapping blocks, treat non-finite pixels as nodata and return
 float32.
@@ -49,7 +54,9 @@ uv pip install despeckler    # in any virtual environment
 pixi add --pypi despeckler   # in a pixi workspace
 ```
 
-The only runtime dependency is numpy. Wheels are built for Linux (x86_64, aarch64), macOS (arm64, x86_64) and
+The only runtime dependency is numpy. Reading and writing raster files, with `despeckler.rio_tools` or the
+[`despeckler` command](#command-line), needs rasterio and click, which the `io` extra adds:
+`uv pip install "despeckler[io]"`. Wheels are built for Linux (x86_64, aarch64), macOS (arm64, x86_64) and
 Windows (x86_64), for Python 3.11 and later.
 
 To get unreleased changes from `main`, install from GitHub instead. That compiles the Rust extension, so it
@@ -267,6 +274,31 @@ Before that rounding, the output is the array the routine returns for the band, 
 burst of the notebooks (1596 × 3438), `run_midal` with the looks measured (7.7) runs in 2.0 s, start-up
 included, and peaks at 0.6 GB.
 
+### From Python
+
+Each command calls `despeckle_file` in `despeckler.rio_tools`, which takes the routine's arguments as
+keywords. `write_cog` writes any array to the same kind of COG:
+
+```python
+from despeckler import despeckle_midal
+from despeckler.rio_tools import despeckle_file, read_band, write_cog
+
+despeckle_file('vh.tif', 'vh_midal.tif', 'midal', weight=0.2)   # looks measured, as on the command line
+despeckle_file('hh.tif', 'hh_tv.tif', 'homomorphic', clip=(1e-4, float('inf')), max_pixels=2**26)
+
+gamma0, profile = read_band('vh.tif')                            # float32, nodata and mask as NaN
+write_cog('vh_midal.tif', despeckle_midal(gamma0, looks=7.7), profile, tags={'looks': 7.7})
+```
+
+The rounding is what makes the file small. On the despeckled NISAR HH window of the notebooks, a lossless
+COG is larger than the speckled input it came from (34.6 MB with DEFLATE against 30.3 MB). Changing the
+codec barely helps: ZSTD at any level, or LZMA, is within 2 % of that. Keeping 16 mantissa bits brings it to
+27.1 MB, and to 18.5 MB without overviews (`write_cog(..., overviews='none')`).
+
+Strips bound memory by the strip, not the band. A 16384 × 16384 band (1.07 GB) is one strip at the default
+`max_pixels`, and `despeckle_file` with MIDAL on 12 threads peaks at 3.1 GB, as the routine alone does. At
+`max_pixels=2**26` it is eight strips: the peak falls to 2.4 GB, and 1.9 times the rows are solved.
+
 ## Measured
 
 On an Apple M2 Max (12 cores) that was also running other jobs, so read the ratios rather than the absolute
@@ -297,8 +329,9 @@ the same sweep as scikit-image and agrees with it to 1e-6 of the image's peak (2
 | [`3_benchmark.ipynb`](https://github.com/opera-adt/despeckler/blob/main/notebooks/3_benchmark.ipynb) | Speed against scikit-image, the MIDAL solvers, threads, memory, seams |
 | [`4_tile_application.ipynb`](https://github.com/opera-adt/despeckler/blob/main/notebooks/4_tile_application.ipynb) | Applying the routines to a larger area: blocks, halos, threads, and file-to-file tiling |
 
-The notebooks import their plotting, raster I/O and reference code by name from small modules beside them:
-`plotting.py`, `rio_tools.py`, `speckle.py`, `baselines.py` and `benchmark.py`.
+The notebooks read and write rasters and measure looks with the library (`despeckler.rio_tools`,
+`estimate_looks`). Their plotting, downloads and reference code are in small modules beside them:
+`plotting.py`, `downloads.py`, `speckle.py`, `baselines.py` and `benchmark.py`.
 
 The data notebooks need an Earthdata login in `~/.netrc`. The two GCOV notebooks also need `ni_stitcher`
 for their first run, which is not on PyPI yet, so it is not in the environment: install it from a local

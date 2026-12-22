@@ -1,7 +1,6 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from rio_tools import block_origins
 from speckle import to_db
 
 
@@ -74,6 +73,10 @@ def spread(values: list[float], gap: float) -> list[float]:
     for value in sorted(values):
         placed.append(max(value, placed[-1] + gap) if placed else value)
     return placed
+
+
+def block_origins(shape: tuple[int, int], block_size: int) -> list[tuple[int, int]]:
+    return [(row, col) for row in range(0, shape[0], block_size) for col in range(0, shape[1], block_size)]
 
 
 def draw_blocks(ax: plt.Axes, shape: tuple[int, int], block_size: int, halo: int, highlight: int = 0) -> None:
