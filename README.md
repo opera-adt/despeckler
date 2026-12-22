@@ -14,30 +14,28 @@ All four take a 2-D array, solve it in blocks, treat non-finite pixels as nodata
 
 ## Install
 
-Install it with [uv](https://docs.astral.sh/uv/) or [pixi](https://pixi.sh).
-
-Until the first release, despeckler is not on PyPI. Install it from GitHub instead. That compiles the
-Rust extension, so it needs a Rust toolchain ([rustup](https://rustup.rs)):
+Install the prebuilt wheel from PyPI with [uv](https://docs.astral.sh/uv/) or [pixi](https://pixi.sh). No
+Rust toolchain is needed. pixi takes it from PyPI, since despeckler is not on conda-forge:
 
 ```bash
-uv add "despeckler @ git+https://github.com/opera-adt/despeckler"           # in a uv project
-uv pip install "despeckler @ git+https://github.com/opera-adt/despeckler"   # in any virtual environment
-pixi add --pypi "despeckler @ git+https://github.com/opera-adt/despeckler"  # in a pixi workspace
+uv add despeckler            # in a uv project
+uv pip install despeckler    # in any virtual environment
+pixi add --pypi despeckler   # in a pixi workspace
 ```
 
-Once it is released, install the prebuilt wheel, with no Rust needed. pixi takes it from PyPI, since
-despeckler is not on conda-forge:
+The only runtime dependency is numpy. Wheels are built for Linux (x86_64, aarch64), macOS (arm64, x86_64) and
+Windows (x86_64), for Python 3.11 and later.
+
+To get unreleased changes from `main`, install from GitHub instead. That compiles the Rust extension, so it
+needs a Rust toolchain ([rustup](https://rustup.rs)):
 
 ```bash
-uv add despeckler
-uv pip install despeckler
-pixi add --pypi despeckler
+uv add "despeckler @ git+https://github.com/opera-adt/despeckler"
+uv pip install "despeckler @ git+https://github.com/opera-adt/despeckler"
+pixi add --pypi "despeckler @ git+https://github.com/opera-adt/despeckler"
 ```
 
 To work on despeckler itself, clone it and use the pixi environment (see [Development](#development)).
-
-The only runtime dependency is numpy. The release workflow builds wheels for Linux (x86_64, aarch64), macOS
-(arm64, x86_64) and Windows (x86_64), for Python 3.11 and later.
 
 ## Usage
 
@@ -134,11 +132,11 @@ the same sweep as scikit-image and agrees with it to 1e-6 of the image's peak (2
 
 | notebook | what it shows |
 |---|---|
-| [`0_basic_demo.ipynb`](notebooks/0_basic_demo.ipynb) | Start here: each routine called once on an RTC-S1 image, with its arguments explained |
-| [`1_rtc_s1.ipynb`](notebooks/1_rtc_s1.ipynb) | An OPERA RTC-S1 burst (VV, VH) in depth: looks, every method, ratio images, radiometry, convergence |
-| [`2_nisar_gcov.ipynb`](notebooks/2_nisar_gcov.ipynb) | The same on a 29 km window of a NISAR GCOV frame (HH, HV), read as a subset |
-| [`3_benchmark.ipynb`](notebooks/3_benchmark.ipynb) | Speed against scikit-image, the MIDAL solvers, threads, memory, seams |
-| [`4_tile_application.ipynb`](notebooks/4_tile_application.ipynb) | Applying the routines to a larger area: blocks, halos, threads, and file-to-file tiling |
+| [`0_basic_demo.ipynb`](https://github.com/opera-adt/despeckler/blob/main/notebooks/0_basic_demo.ipynb) | Start here: each routine called once on an RTC-S1 image, with its arguments explained |
+| [`1_rtc_s1.ipynb`](https://github.com/opera-adt/despeckler/blob/main/notebooks/1_rtc_s1.ipynb) | An OPERA RTC-S1 burst (VV, VH) in depth: looks, every method, ratio images, radiometry, convergence |
+| [`2_nisar_gcov.ipynb`](https://github.com/opera-adt/despeckler/blob/main/notebooks/2_nisar_gcov.ipynb) | The same on a 29 km window of a NISAR GCOV frame (HH, HV), read as a subset |
+| [`3_benchmark.ipynb`](https://github.com/opera-adt/despeckler/blob/main/notebooks/3_benchmark.ipynb) | Speed against scikit-image, the MIDAL solvers, threads, memory, seams |
+| [`4_tile_application.ipynb`](https://github.com/opera-adt/despeckler/blob/main/notebooks/4_tile_application.ipynb) | Applying the routines to a larger area: blocks, halos, threads, and file-to-file tiling |
 
 The notebooks import their plotting, raster I/O and reference code by name from small modules beside them:
 `plotting.py`, `rio_tools.py`, `speckle.py`, `baselines.py` and `benchmark.py`.

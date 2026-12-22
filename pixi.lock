@@ -397,7 +397,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/websocket-client-1.9.2-pyh5ded981_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/xyzservices-2026.9.1-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.1-pyh5ded981_0.conda
-      - pypi: https://files.pythonhosted.org/packages/91/32/dea9ff8d14cf645985234bedace067ea3c6448e40730b9a6bab8aa5088d0/bm3dornl-0.11.0-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/5a/91/4b53076251e760052ca7e4bd5ef387efc19045fcc86903ea8c48a7ae5779/bm3dornl-0.14.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       osx-64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/affine-3.0.1-pyhecae5ae_0.conda
@@ -1120,7 +1120,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-1.3.2-h8088a28_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-h31dac16_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
-      - pypi: https://files.pythonhosted.org/packages/9f/ba/efbf70efd322670220fe93e34bc06f7f8eb34c128a3b035d903c75a126c3/bm3dornl-0.11.0-cp314-cp314-macosx_11_0_arm64.whl
+      - pypi: https://files.pythonhosted.org/packages/f1/42/8fc402005aaa8e1462d55aac12779ccbf204ae6d575cb42c0ce4bf6c6509/bm3dornl-0.14.0-cp314-cp314-macosx_11_0_arm64.whl
   py311:
     channels:
     - url: https://conda.anaconda.org/conda-forge/
@@ -16461,25 +16461,25 @@ packages:
     - zstd >=1.5.7,<1.6.0a0
   size: 433687
   timestamp: 1786599629846
-- pypi: https://files.pythonhosted.org/packages/91/32/dea9ff8d14cf645985234bedace067ea3c6448e40730b9a6bab8aa5088d0/bm3dornl-0.11.0-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+- pypi: https://files.pythonhosted.org/packages/5a/91/4b53076251e760052ca7e4bd5ef387efc19045fcc86903ea8c48a7ae5779/bm3dornl-0.14.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
   name: bm3dornl
-  version: 0.11.0
-  sha256: 9df7c89a8373bbe959392c69bc78b2b9bdee1c71c24e23bb186183c050b3765c
+  version: 0.14.0
+  sha256: b3d7874a3440268f9117e383ae6b46dad859f2c055c149f6d9ce9dd6a1fc38a7
   requires_dist:
   - numpy
   - scipy
   - scikit-image
-  - bm3dornl-gui==0.11.0 ; extra == 'gui'
+  - bm3dornl-gui==0.14.0 ; extra == 'gui'
   - tqdm ; extra == 'progress'
   requires_python: '>=3.12'
-- pypi: https://files.pythonhosted.org/packages/9f/ba/efbf70efd322670220fe93e34bc06f7f8eb34c128a3b035d903c75a126c3/bm3dornl-0.11.0-cp314-cp314-macosx_11_0_arm64.whl
+- pypi: https://files.pythonhosted.org/packages/f1/42/8fc402005aaa8e1462d55aac12779ccbf204ae6d575cb42c0ce4bf6c6509/bm3dornl-0.14.0-cp314-cp314-macosx_11_0_arm64.whl
   name: bm3dornl
-  version: 0.11.0
-  sha256: b2fcf4b6c8e4afe6398e2bbefd91a26600a9cc4cf0fe8cd59d721cb19ffd94d8
+  version: 0.14.0
+  sha256: 61d7506ed8c7b98f33a070612328122f9e8fcf9db990ee7f7ddb2f04e1335a36
   requires_dist:
   - numpy
   - scipy
   - scikit-image
-  - bm3dornl-gui==0.11.0 ; extra == 'gui'
+  - bm3dornl-gui==0.14.0 ; extra == 'gui'
   - tqdm ; extra == 'progress'
   requires_python: '>=3.12'

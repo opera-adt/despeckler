@@ -174,10 +174,10 @@ dem_stitcher = ">=3,<4"
 # The Python package of the BM3D that is compiled into the extension (the `bm3d_core` crate at the same
 # version). Only the parity test uses it, and it ships wheels for these two platforms only.
 [tool.pixi.feature.notebooks.target.osx-arm64.pypi-dependencies]
-bm3dornl = ">=0.11,<0.12"
+bm3dornl = ">=0.14,<0.15"
 
 [tool.pixi.feature.notebooks.target.linux-64.pypi-dependencies]
-bm3dornl = ">=0.11,<0.12"
+bm3dornl = ">=0.14,<0.15"
 
 [tool.pixi.feature.notebooks.tasks]
 lab = { cmd = "jupyter lab", depends-on = ["develop"] }

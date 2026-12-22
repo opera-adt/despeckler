@@ -18,8 +18,6 @@ python = ["dep:numpy", "dep:pyo3"]
 [dependencies]
 bm3d_core = "0.14"
 ndarray = "0.17"
-# bm3d_core is built against ndarray 0.15; this second copy only builds the views passed to it
-ndarray15 = { package = "ndarray", version = "0.15" }
 numpy = { version = "0.29", optional = true }
 pyo3 = { version = "0.29", features = ["abi3-py311"], optional = true }
 rayon = "1.12"

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bm3d_core::orchestration::bm3d_ring_artifact_removal_with_plans;
 use bm3d_core::{Bm3dConfig, Bm3dPlans, RingRemovalMode};
-use ndarray15::ArrayView2;
+use ndarray::ArrayView2;
 
 use crate::midal;
 
@@ -43,7 +43,7 @@ fn denoise(
     };
     let view = ArrayView2::from_shape((rows, cols), image).map_err(|error| error.to_string())?;
     let denoised = bm3d_ring_artifact_removal_with_plans(view, RingRemovalMode::Generic, &config, plans)?;
-    Ok(denoised.into_raw_vec())
+    Ok(denoised.into_raw_vec_and_offset().0)
 }
 
 pub fn solve(
