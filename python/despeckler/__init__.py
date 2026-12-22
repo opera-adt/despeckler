@@ -3,6 +3,7 @@ from importlib.metadata import version
 import numpy as np
 
 from despeckler import _core
+from despeckler.looks import estimate_looks, flat_window_enl
 
 
 __version__ = version('despeckler')
@@ -338,4 +339,12 @@ def despeckle_bm3d(
     )
 
 
-__all__ = ['__version__', 'denoise_tv_bregman', 'despeckle_bm3d', 'despeckle_homomorphic', 'despeckle_midal']
+__all__ = [
+    '__version__',
+    'denoise_tv_bregman',
+    'despeckle_bm3d',
+    'despeckle_homomorphic',
+    'despeckle_midal',
+    'estimate_looks',
+    'flat_window_enl',
+]

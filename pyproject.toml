@@ -28,6 +28,13 @@ classifiers = [
 dynamic = ["version"]
 dependencies = ["numpy>=2"]
 
+# Reading and writing rasters (`despeckler.rio_tools`) and the `despeckler` command.
+[project.optional-dependencies]
+io = ["rasterio>=1.4", "click>=8"]
+
+[project.scripts]
+despeckler = "despeckler.cli:cli"
+
 [project.urls]
 Homepage = "https://github.com/opera-adt/despeckler"
 "Bug Tracker" = "https://github.com/opera-adt/despeckler/issues"
@@ -36,7 +43,7 @@ Homepage = "https://github.com/opera-adt/despeckler"
 python-source = "python"
 module-name = "despeckler._core"
 bindings = "pyo3"
-exclude = [".github/**", ".pixi/**", "claude/**", "notebooks/**", "target/**", "pixi.lock"]
+exclude = [".github/**", ".pixi/**", "assets/**", "claude/**", "notebooks/**", "target/**", "pixi.lock"]
 
 # The version is the git tag: `v0.2.0` is 0.2.0, and N commits later 0.2.0.post1.devN+g<sha>. maturin
 # cannot read git, so the release workflow runs setuptools_scm with this table and writes the result in place
@@ -151,8 +158,10 @@ ruff = ">=0.16,<1"
 ty = ">=1.5,<2"
 scikit-image = ">=0.25,<0.27"
 scipy = ">=1.15,<2"
+rasterio = ">=1.4,<2"
+click = ">=8,<9"
 
-# What the notebooks need beyond the library: plotting, raster I/O and data access for
+# What the notebooks need beyond the library: plotting and data access for
 # OPERA RTC-S1 (asf_search) and NISAR GCOV (the dependencies of ni_stitcher, see notebooks/2_nisar_gcov.ipynb).
 [tool.pixi.feature.notebooks.dependencies]
 jupyterlab = ">=4.6,<5"
@@ -160,7 +169,6 @@ jupyter-collaboration = ">=5,<6"
 papermill = ">=2.7,<3"
 matplotlib-base = ">=3.10,<4"
 pandas = ">=2.3,<4"
-rasterio = ">=1.4,<2"
 asf_search = ">=12"
 earthaccess = ">=0.15,<1"
 h5py = ">=3.14,<4"

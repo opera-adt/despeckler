@@ -1,7 +1,19 @@
 # despeckler
 
-Despeckling of large SAR rasters: total variation, in dB or with the speckle likelihood (MIDAL / MuLoG), and
-BM3D. The solvers are written in Rust; the Python API follows `skimage.restoration.denoise_tv_bregman`.
+Despeckling of large SAR rasters, one channel at a time: total variation, in dB or with the speckle likelihood
+(MIDAL / MuLoG), and BM3D. The solvers are written in Rust; the Python API follows
+`skimage.restoration.denoise_tv_bregman`.
+
+<p align="center">
+  <img src="assets/nisar_hv_input.png" width="32%" alt="NISAR HV backscatter of the Wax Lake Delta, speckled">
+  <img src="assets/nisar_hv_tv.png" width="32%" alt="The same image despeckled with total variation in dB">
+  <img src="assets/nisar_hv_bm3d.png" width="32%" alt="The same image despeckled with BM3D">
+</p>
+
+NISAR L-band GCOV over the Wax Lake Delta, Louisiana: HV γ⁰ on 24 August 2026, a 6 km window at 10 m, shown
+in dB from −30 to −8. Left, the input; middle, total variation in dB, `despeckle_homomorphic(hv, weight=0.2)`;
+right, BM3D, `despeckle_bm3d(hv, looks=4.05)`, with the looks measured on the image as in
+[`2_nisar_gcov.ipynb`](https://github.com/opera-adt/despeckler/blob/main/notebooks/2_nisar_gcov.ipynb).
 
 | function | what it does |
 |---|---|
@@ -11,6 +23,19 @@ BM3D. The solvers are written in Rust; the Python API follows `skimage.restorati
 | `despeckle_bm3d(image, looks)` | SAR intensity: Gamma likelihood with a BM3D prior (MuLoG) |
 
 All four take a 2-D array, solve it in blocks, treat non-finite pixels as nodata and return float32.
+
+### One channel of power at a time
+
+despeckler despeckles one image of backscatter power: the HH or HV γ⁰ of a NISAR GCOV frame, say, or the VV of
+an OPERA RTC-S1 burst. It works on the logarithm of that power: dB in `despeckle_homomorphic`, the natural
+log in `despeckle_midal` and `despeckle_bm3d`. Each polarization is despeckled on its own, so call it once
+per channel. Of a polarimetric covariance matrix it uses only the diagonal terms, each separately, and it
+neither reads nor returns the off-diagonal terms.
+
+Other approaches filter the full covariance matrix: the multichannel form of MuLoG, the polarimetric refined
+Lee filter, NL-SAR. They smooth all its terms together, so an edge sits in the same place in every channel,
+and they return filtered off-diagonal terms for polarimetric decompositions. Use one of those when you need
+the polarimetric information. Use despeckler when the power of each channel is what you need.
 
 ## Install
 
@@ -107,6 +132,56 @@ thirty to forty times as much.
   The grid is anchored to the raster, so the result does not depend on the block layout for that reason.
 - BM3D makes discrete choices, so the loop amplifies rounding: results repeat exactly for a fixed layout and
   `n_threads`, and differ by about a hundredth of a dB at the median between layouts or thread counts.
+
+## Command line
+
+The `despeckler` command despeckles one band of a raster file and writes a cloud-optimized GeoTIFF. It needs
+rasterio and click, which the `io` extra installs:
+
+```bash
+uv add "despeckler[io]"            # in a uv project
+uv pip install "despeckler[io]"    # in any virtual environment
+pixi add --pypi "despeckler[io]"   # in a pixi workspace
+```
+
+There is one command per routine:
+
+| command | routine |
+|---|---|
+| `despeckler run_tv` | `denoise_tv_bregman` |
+| `despeckler run_homomorphic` | `despeckle_homomorphic` |
+| `despeckler run_midal` | `despeckle_midal` |
+| `despeckler run_bm3d` | `despeckle_bm3d` |
+
+```bash
+despeckler run_midal --input_file vh.tif --output_file vh_midal.tif
+despeckler run_midal --input_file vh.tif --output_file vh_midal.tif --looks 7 --weight 0.1 --solver admm
+despeckler run_homomorphic --input_file hv.tif --output_file hv_tv.tif --clip 1e-4 inf --n_threads 4
+despeckler run_bm3d --input_file vh.tif --output_file vh_bm3d.tif --looks 7 --sigma_scale 0.75
+despeckler run_midal --help
+```
+
+Every argument of the routine is an option with the same name and default, so `--weight`, `--clip`,
+`--block_size`, `--isotropic/--anisotropic` and `--warm_start/--no_warm_start` mean what they do in Python.
+`--help` lists them all. The other options:
+
+- **`--input_file`** is anything rasterio opens, a local file or a URL. **`--band`** (1) picks the band, and
+  its nodata value and mask are read as NaN, which the routines treat as nodata. For `run_homomorphic`,
+  `run_midal` and `run_bm3d` the band is backscatter in linear power.
+- **`--output_file`** is a COG on the grid of the input: float32, NaN for nodata, ZSTD behind the
+  floating-point predictor. Its tags record the routine, every argument it was called with, the input file
+  name and the despeckler version.
+- **`--looks`** can be left out of `run_midal` and `run_bm3d`. It is then measured with `estimate_looks` on
+  the central 4096 × 4096 pixels, and the value used is in the tags.
+- **`--mantissa_bits`** (16) is how many of float32's 23 mantissa bits are kept. The low bits of a
+  despeckled image are solver noise that no codec compresses; dropping them makes the file about a quarter
+  smaller, for an error of at most 3.3e-5 dB at 16 bits. 23 is lossless.
+- **`--max_pixels`** (2²⁸, 1 GiB of float32) is how much of the band is read at once. A larger band is solved
+  in strips of whole rows that line up with the blocks, and the result is the same as solving it whole.
+
+Before that rounding, the output is the array the routine returns for the band, bit for bit. On the RTC-S1 VH
+burst of the notebooks (1596 × 3438), `run_midal` with the looks measured (7.7) runs in 2.0 s, start-up
+included, and peaks at 0.6 GB.
 
 ## Measured
 
