@@ -113,9 +113,10 @@ jobs:
         shell: bash
         run: |
           python -m pip install --upgrade pip
-          python -m pip install dist/*.whl pytest scikit-image scipy
+          python -m pip install "$(ls dist/*.whl)[io]" pytest scikit-image scipy
           python -m pytest tests -m 'not notebook'
           python -c "import despeckler; print(despeckler.__version__)"
+          despeckler --help
 
       - uses: actions/upload-artifact@v7
         with:

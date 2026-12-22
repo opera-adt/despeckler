@@ -4,6 +4,9 @@ name = "despeckler"
 version = "0.0.0"
 edition = "2024"
 license = "Apache-2.0"
+description = "Despeckling of large SAR rasters (total variation, MIDAL, BM3D) with a Rust core"
+homepage = "https://github.com/opera-adt/despeckler"
+repository = "https://github.com/opera-adt/despeckler"
 rust-version = "1.85"
 publish = false
 

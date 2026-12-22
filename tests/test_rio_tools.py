@@ -12,6 +12,7 @@ from reference import speckle
 
 rasterio = pytest.importorskip('rasterio')
 rio_tools = pytest.importorskip('despeckler.rio_tools')
+GDAL_VERSION = tuple(int(part) for part in rasterio.__gdal_version__.split('.')[:2])
 
 ROUTINES: dict[str, tuple[str, Callable, dict[str, Any]]] = {
     'tv': ('tv', denoise_tv_bregman, {'weight': 5.0}),
@@ -70,6 +71,15 @@ def test_rounding_keeps_nodata_and_infinities_and_23_bits_is_lossless() -> None:
 
 
 def test_write_cog_is_a_compressed_cog_with_average_overviews_and_tags(tmp_path: Path) -> None:
+    """Write a 1100 x 1300 COG and check its layout, compression, overviews, nodata, tags and values.
+
+    GDAL records how overviews were resampled, as `OVERVIEW_RESAMPLING` in the `IMAGE_STRUCTURE` tags, from 3.12
+    on. Older GDAL builds the same overviews but writes no such tag, so the tag is checked only on 3.12 and later.
+    This matters for `pip install "despeckler[io]"` on Python 3.11. There the newest rasterio is 1.4.4, whose
+    wheels bundle GDAL 3.10.3, and the COG has the overviews [2, 4] and no tag. rasterio 1.5.0, 1.5.1 and 1.5.2
+    (GDAL 3.12.1, 3.12.4 and 3.12.2) write `AVERAGE`. conda-forge's rasterio 1.4.4 links GDAL 3.12, so the pixi
+    environments all have the tag.
+    """
     image = speckle((1100, 1300))
     image[:100] = np.nan
     profile = {'crs': 'EPSG:32615', 'transform': rasterio.transform.from_origin(0, 0, 10, 10)}
@@ -77,8 +87,9 @@ def test_write_cog_is_a_compressed_cog_with_average_overviews_and_tags(tmp_path:
     with rasterio.open(path) as src:
         structure = src.tags(ns='IMAGE_STRUCTURE')
         assert (structure['LAYOUT'], structure['COMPRESSION'], structure['PREDICTOR']) == ('COG', 'ZSTD', '3')
-        assert structure['OVERVIEW_RESAMPLING'] == 'AVERAGE'
-        assert src.overviews(1)
+        assert src.overviews(1) == [2, 4]
+        if GDAL_VERSION >= (3, 12):
+            assert structure['OVERVIEW_RESAMPLING'] == 'AVERAGE'
         assert src.block_shapes == [(512, 512)]
         assert np.isnan(src.nodata)
         assert src.tags()['weight'] == '0.2'
