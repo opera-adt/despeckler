@@ -1,13 +1,13 @@
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from inspect import signature
 from pathlib import Path
 
 import numpy as np
 import rasterio
-import rasterio.shutil
 from rasterio.io import DatasetReader, DatasetWriter
+from rasterio.shutil import copy as copy_raster
 from rasterio.windows import Window
 
 from despeckler import __version__, denoise_tv_bregman, despeckle_bm3d, despeckle_homomorphic, despeckle_midal
@@ -28,7 +28,7 @@ STAGING = {'driver': 'GTiff', 'tiled': True, 'blockxsize': 512, 'blockysize': 51
 COG = {
     'driver': 'COG',
     'compress': 'zstd',
-    'level': 9,
+    'level': 6,
     'predictor': 3,
     'blocksize': 512,
     'overview_resampling': 'average',
@@ -66,7 +66,7 @@ def read_band(path: Path | str, band: int = 1) -> tuple[np.ndarray, dict]:
 @contextmanager
 def cog_writer(
     path: Path | str, profile: dict, tags: dict | None = None, **creation_options: object
-) -> Iterator[DatasetWriter]:
+) -> Generator[DatasetWriter, None, None]:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     staging, part = path.with_name(f'{path.stem}.staging.tif'), path.with_name(f'{path.stem}.part.tif')
@@ -76,7 +76,7 @@ def cog_writer(
             with rasterio.open(staging, 'w', **STAGING, **grid, count=1, dtype='float32', nodata=np.nan) as dst:
                 yield dst
                 dst.update_tags(**{key: str(value) for key, value in (tags or {}).items()})
-            rasterio.shutil.copy(staging, part, **(COG | creation_options))
+            copy_raster(staging, part, **(COG | creation_options))
         part.replace(path)
     finally:
         staging.unlink(missing_ok=True)
@@ -94,10 +94,11 @@ def write_cog(
     """Write a 2-D image as a float32 Cloud-Optimized GeoTIFF that compresses well.
 
     The values are rounded to `mantissa_bits` of float32's 23 mantissa bits, then compressed with ZSTD
-    (level 9) behind the floating-point predictor, in 512-pixel tiles, with overviews averaged in the
+    (level 6) behind the floating-point predictor, in 512-pixel tiles, with overviews averaged in the
     units of the image. A despeckled image is smooth, but its lowest mantissa bits are solver noise that no
     lossless codec can compress; rounding them away makes the file about a quarter smaller. At 16 bits the
-    relative error is at most 2**-17, 3.3e-5 dB, a hundred times below the solvers' stopping tolerance.
+    relative error is at most 2**-17, 3.3e-5 dB, thirty times below the smallest default stopping
+    tolerance of the routines (`eps=1e-3` dB in `despeckle_homomorphic`).
 
     The file is written to a staging GeoTIFF beside `path`, converted to a COG, and renamed to `path`, so
     `path` never holds a partial file.
@@ -129,19 +130,27 @@ def write_cog(
 
 def strips(
     height: int, width: int, block_size: int | None, halo: int | None, max_pixels: int
-) -> tuple[list[tuple[int, int]], int]:
+) -> tuple[list[range], int]:
     if block_size is None or height * width <= max_pixels:
-        return [(0, height)], 0
+        return [range(0, height)], 0
     halo = block_size // 10 if halo is None else halo
     margin = (halo // block_size + 1) * block_size
     rows = max(max_pixels // width - 2 * margin, block_size) // block_size * block_size
-    return [(start, min(start + rows, height)) for start in range(0, height, rows)], margin
+    return [range(start, min(start + rows, height)) for start in range(0, height, rows)], margin
 
 
 def central_looks(src: DatasetReader, band: int, side: int = LOOKS_WINDOW) -> float:
-    rows, cols = min(side, src.height), min(side, src.width)
-    image = read_float32(src, band, Window((src.width - cols) // 2, (src.height - rows) // 2, cols, rows))
+    top, left = max(src.height - side, 0) // 2, max(src.width - side, 0) // 2
+    image = read_float32(src, band, Window.from_slices((top, top + side), (left, left + side)))
     return estimate_looks(image, despeckle_homomorphic(image))
+
+
+def solve_strip(
+    src: DatasetReader, band: int, routine: Callable[..., np.ndarray], arguments: dict, rows: range, margin: int
+) -> np.ndarray:
+    top, bottom = max(rows.start - margin, 0), min(rows.stop + margin, src.height)
+    solved = routine(read_float32(src, band, Window.from_slices((top, bottom), (0, src.width))), **arguments)
+    return solved[rows.start - top : rows.stop - top]
 
 
 def despeckle_file(
@@ -160,8 +169,8 @@ def despeckle_file(
     rounding of `write_cog`. A band of more than `max_pixels` pixels is read in strips of whole rows. Each
     strip starts on the routine's block grid and is read with enough rows of context above and below that
     every block it keeps sees the same window as in the whole-band call; the context rows are solved and
-    discarded. That context is a whole number of blocks, at least one, so a strip costs about two block rows
-    of extra solving and memory is bounded by the strip.
+    discarded. That context is a whole number of blocks, at least one on each side, so a strip of `n` block
+    rows solves about `n + 2`, and memory is bounded by the strip rather than the band.
 
     Parameters
     ----------
@@ -177,7 +186,8 @@ def despeckle_file(
         Band of `src_path` to despeckle, from 1.
     max_pixels : int
         Pixels of `src_path` read at once, context included; a strip is at least three blocks tall. The
-        default, 2**28, is 1 GiB of float32, and peak memory is a little under three times that.
+        default, 2**28, is 1 GiB of float32: a 16384 × 16384 band is then one strip, and `'midal'` on 12
+        threads peaked at 3.1 GB, as the routine alone does.
     mantissa_bits : int
         As in `write_cog`.
     **parameters
@@ -209,9 +219,12 @@ def despeckle_file(
             'despeckler_version': __version__,
         }
         with cog_writer(dst_path, dict(src.profile), tags) as dst:
-            for start, stop in spans:
-                top, bottom = max(start - margin, 0), min(stop + margin, src.height)
-                window = Window(0, top, src.width, bottom - top)
-                solved = routine(read_float32(src, band, window), **arguments)[start - top : stop - top]
-                dst.write(round_mantissa(solved, mantissa_bits), 1, window=Window(0, start, src.width, stop - start))
+            [
+                dst.write(
+                    round_mantissa(solve_strip(src, band, routine, arguments, rows, margin), mantissa_bits),
+                    1,
+                    window=Window.from_slices((rows.start, rows.stop), (0, src.width)),
+                )
+                for rows in spans
+            ]
     return Path(dst_path)

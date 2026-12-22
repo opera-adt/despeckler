@@ -61,6 +61,7 @@ markers = ["notebook: executes a notebook with papermill (deselected in CI)"]
 
 # ty checks the package against the Rust signatures in python/despeckler/_core.pyi, so the extension need not
 # be built. bm3dornl is in the notebooks environment only; it is Any everywhere so CI and local runs agree.
+# rasterio.shutil is a compiled module without stubs.
 [tool.ty.environment]
 root = ["python", "tests"]
 
@@ -68,7 +69,7 @@ root = ["python", "tests"]
 include = ["python", "tests"]
 
 [tool.ty.analysis]
-replace-imports-with-any = ["bm3dornl"]
+replace-imports-with-any = ["bm3dornl", "rasterio.shutil"]
 
 [tool.ruff]
 line-length = 120

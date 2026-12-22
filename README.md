@@ -22,7 +22,8 @@ right, BM3D, `despeckle_bm3d(hv, looks=4.05)`, with the looks measured on the im
 | `despeckle_midal(image, looks, weight)` | SAR intensity: Gamma likelihood with a TV prior (MIDAL / MuLoG) |
 | `despeckle_bm3d(image, looks)` | SAR intensity: Gamma likelihood with a BM3D prior (MuLoG) |
 
-All four take a 2-D array, solve it in blocks, treat non-finite pixels as nodata and return float32.
+All four take a 2-D array, solve it in overlapping blocks, treat non-finite pixels as nodata and return
+float32.
 
 ### One channel of power at a time
 
@@ -76,30 +77,113 @@ smooth = despeckle_bm3d(gamma0, looks=7.0)                 # speckle likelihood,
 
 ### Parameters you will set
 
-- **`weight`** is scikit-image's data-fidelity weight: smaller smooths more. It is `1 / reg_param` in the
-  convention of distmetrics and of the MuLoG TV prior, so `weight=0.2` is `reg_param=5`. Its units are dB in
-  `despeckle_homomorphic` and natural log in `despeckle_midal`, so the same number is not the same strength.
-- **`sigma_scale`** sets the strength of `despeckle_bm3d`, and runs the other way: larger smooths more.
-- **`looks`** is the equivalent number of looks of the image. Measure it as mean² / variance over flat
-  windows; both data notebooks do this.
-- **`clip`** is the range intensity is clipped to before the log and again on output. The default is
-  `(1e-7, inf)`: the floor only guards the log, and there is no ceiling.
-- **`block_size`** (1024), **`halo`** (`block_size // 10`) and **`n_threads`** (all cores) control the
-  blocked solve. `block_size=None` solves the image as one block.
+Each routine has its own strength parameter, and they are on different scales: the same number does not
+smooth the same amount in two routines. Defaults are in parentheses.
+
+#### `despeckle_homomorphic`: total variation in dB
+
+- **`weight`** (0.2) is scikit-image's data-fidelity weight, applied in dB: smaller smooths more. It is
+  `1 / reg_param` in the convention of distmetrics, so `weight=0.2` is `reg_param=5`.
+- **`clip`** (`(1e-7, inf)`) is the range intensity is clipped to before the log and again on output. The
+  floor only guards the log, and there is no ceiling.
+- **`max_num_iter`** (100) and **`eps`** (1e-3 dB) stop the solve: after that many sweeps, or once the
+  root-mean-square change of one sweep falls to `eps`. **`isotropic`** (True) picks isotropic TV.
+
+<p align="center">
+  <img src="assets/nisar_hv_tv_weight_0.4.png" width="32%" alt="HV despeckled by TV in dB with weight 0.4">
+  <img src="assets/nisar_hv_tv_weight_0.2.png" width="32%" alt="HV despeckled by TV in dB with weight 0.2">
+  <img src="assets/nisar_hv_tv_weight_0.1.png" width="32%" alt="HV despeckled by TV in dB with weight 0.1">
+</p>
+
+From left to right `weight=0.4`, `0.2` (the default) and `0.1`, that is `reg_param` 2.5, 5 and 10, on the
+top-left 3 km of the window at the top. At 0.1 the land becomes flat patches and the thin channels lose
+contrast.
+
+#### `despeckle_midal`: total variation with the speckle likelihood
+
+- **`looks`** (required): see [`looks`](#looks).
+- **`weight`** (0.2) as in `despeckle_homomorphic`, but in natural-log units, so the same number is not the
+  same strength. It is `1 / reg_param` in the convention of the MuLoG TV prior.
+- **`solver`** (`'direct'`) picks the solver. **`admm_iter`** (15), **`newton_iter`** (1) and
+  **`warm_start`** (True) apply to `solver='admm'` only: see [`despeckle_midal` solvers](#despeckle_midal-solvers).
+- **`clip`**, **`max_num_iter`**, **`eps`** and **`isotropic`** as in `despeckle_homomorphic`, with `eps` in
+  natural-log units. With `solver='admm'`, `max_num_iter` and `eps` apply to each inner TV solve.
+
+#### `despeckle_bm3d`: BM3D with the speckle likelihood
+
+- **`looks`** (required): see [`looks`](#looks).
+- **`sigma_scale`** (1.0) multiplies the noise level BM3D is told to remove, `sigma_scale / sqrt(beta)` with
+  `beta = (1 + 2 / looks) / trigamma(looks)`. It runs the other way from `weight`: larger smooths more.
+- **`admm_iter`** (6) is the number of BM3D passes, and **`newton_iter`** (3) the number of Newton steps on
+  the likelihood after each.
+- **`patch_size`** (8), **`step_size`** (4), **`search_window`** (24) and **`max_matches`** (16) set BM3D's
+  block matching: the patch side, the stride between reference patches, the side of the search window and
+  the number of patches per group. A smaller `step_size` is slower and smoother.
+- **`clip`** as in `despeckle_homomorphic`.
+
+<p align="center">
+  <img src="assets/nisar_hv_bm3d_sigma_scale_0.5.png" width="32%" alt="HV despeckled by BM3D with sigma_scale 0.5">
+  <img src="assets/nisar_hv_bm3d_sigma_scale_1.0.png" width="32%" alt="HV despeckled by BM3D with sigma_scale 1">
+  <img src="assets/nisar_hv_bm3d_sigma_scale_2.0.png" width="32%" alt="HV despeckled by BM3D with sigma_scale 2">
+</p>
+
+From left to right `sigma_scale=0.5`, `1` (the default) and `2`, with `looks=4.05`, on the same 3 km. At 0.5
+a wormy texture is left where the speckle was. At 2 the land is smooth while the thin channels stay sharp.
+
+#### `denoise_tv_bregman`: total variation of any image
+
+- **`weight`** (5.0, the default of scikit-image) as in `despeckle_homomorphic`, but in the units of the
+  image, which is denoised as given: there is no log and no `clip`.
+- **`max_num_iter`**, **`eps`** and **`isotropic`** as in `despeckle_homomorphic`.
+
+#### `looks`
+
+`despeckle_midal` and `despeckle_bm3d` need the equivalent number of looks of the image. On flat ground,
+L-look intensity is Gamma distributed with mean² / variance = L, so `estimate_looks` measures that ratio in
+the flattest 15 × 15 windows and returns the median. It picks those windows on a despeckled copy of the
+image, which `despeckle_homomorphic` provides without needing the looks:
+
+```python
+from despeckler import despeckle_homomorphic, estimate_looks
+
+looks = estimate_looks(gamma0, despeckle_homomorphic(gamma0))
+```
+
+#### Every routine
+
+**`block_size`** (1024), **`halo`** (`block_size // 10`) and **`n_threads`** (all cores) control the blocked
+solve: see [Overlapping block application](#overlapping-block-application). `block_size=None` solves the
+image as one block.
 
 ### Nodata
 
-Non-finite pixels are filled from the nearest valid pixel inside each block for the solve, and come back as
-NaN. A block whose core holds no valid pixel is skipped.
+Non-finite pixels are filled from the nearest valid pixel inside each window (see below) for the solve, and
+come back as NaN. A window whose block holds no valid pixel is not solved, and its block is NaN.
 
-### Blocks
+### Overlapping block application
 
-Each block is solved together with a halo of surrounding pixels, and only the block is kept, so a block edge
-is not a boundary of the solve. Blocks stop on their own, so a blocked result differs slightly from a
-whole-image one: on the two real scenes in the notebooks the median difference is 0.002 to 0.003 dB.
+A large raster is solved as a sliding window:
 
-Memory is the input, the output and a fixed scratch area per thread (about 50 MB for MIDAL at the default
-block size). Lower `n_threads` to trade speed for memory.
+1. The output is cut into blocks, `block_size` × `block_size` pixels (smaller along the bottom and right
+   edges). The blocks do not overlap.
+2. Each block is solved inside a window that adds `halo` pixels on every side, cropped where it meets the
+   edge of the raster. So the window is `block_size + 2 * halo` pixels on a side, slides in steps of
+   `block_size`, and overlaps each neighbour by `2 * halo` pixels.
+3. Each window is solved on its own, and only its central block is written to the output. The halo is solved
+   and thrown away.
+
+So every output pixel comes from exactly one solve: nothing is averaged or blended where windows overlap. The
+halo gives each block the context around it, so a block edge is not a boundary of the solve. At the edge of
+the raster the window simply stops, as a whole-image solve does. With the defaults (`block_size=1024`,
+`halo=102`) a window is at most 1228 × 1228 pixels, and neighbours share 204 pixels.
+
+A blocked result still differs slightly from a whole-image one, because the halo does not hold all the
+context and each window stops on its own convergence test. On the two real scenes in the notebooks the median
+difference is 0.002 to 0.003 dB.
+
+Windows are solved in parallel, one per thread, except in `despeckle_bm3d` (see
+[below](#despeckle_bm3d)). Memory is the input, the output and a fixed scratch area per thread (about 50 MB
+for MIDAL at the default block size). Lower `n_threads` to trade speed for memory.
 
 ### `despeckle_midal` solvers
 
@@ -243,6 +327,9 @@ pixi run lab          # JupyterLab
 - `bm3dornl`, the Python package of the same BM3D, is in the development environment only so that a test
   can check the compiled-in copy against it.
 - `pytest -m notebook` runs the notebooks with papermill; it needs the network.
+- The README's images are in `assets/`, linked by relative path so that they show locally and on GitHub. PyPI
+  does not resolve relative paths, so `pypi-release.yml` points them at the release tag on GitHub before it
+  builds. `assets/` is left out of the sdist.
 - On the first of each month, `update-lockfile.yml` re-solves `pixi.lock` within the bounds in `pyproject.toml`
   and opens a pull request listing what moved. Upper bounds (a new major version) are raised by hand.
 
@@ -269,8 +356,9 @@ pull request titles.
 1. On GitHub, draft a new release. In it, create the tag `vX.Y.Z` on `main` and click **Generate release
    notes**. The notes list the titles of the pull requests merged since the last release. `.github/release.yml`
    leaves out the monthly lockfile updates and pull requests from dependabot and pre-commit-ci.
-2. Publish the release. `pypi-release.yml` checks that the tag matches the version, builds and tests a wheel
-   per platform and the sdist, publishes them to PyPI and attaches them to the release.
+2. Publish the release. `pypi-release.yml` checks that the tag matches the version, points the README's
+   images at the tag, builds and tests a wheel per platform and the sdist, publishes them to PyPI and attaches
+   them to the release.
 
 ### Versions
 

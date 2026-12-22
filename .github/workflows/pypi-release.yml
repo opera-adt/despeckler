@@ -86,6 +86,18 @@ jobs:
           rm pyproject.toml.bak
           grep -q "^version = \"${VERSION}\"" pyproject.toml
 
+      # The README is the PyPI description, and PyPI does not resolve relative image paths. They point at the
+      # release tag on GitHub instead, so each version on PyPI shows its own images; builds of a pull request,
+      # which are never published, point at the commit.
+      - name: Point the README images at GitHub
+        shell: bash
+        env:
+          REF: ${{ github.event.release.tag_name || github.sha }}
+        run: |
+          sed -E -i.bak -e "s#(src=\"|]\()assets/#\1https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${REF}/assets/#g" README.md
+          rm README.md.bak
+          if grep -nE '(src="|]\()assets/' README.md; then exit 1; fi
+
       - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
@@ -123,6 +135,14 @@ jobs:
           sed -i.bak -e "s/^dynamic = \[\"version\"\]/version = \"${VERSION}\"/" pyproject.toml
           rm pyproject.toml.bak
           grep -q "^version = \"${VERSION}\"" pyproject.toml
+
+      - name: Point the README images at GitHub
+        env:
+          REF: ${{ github.event.release.tag_name || github.sha }}
+        run: |
+          sed -E -i.bak -e "s#(src=\"|]\()assets/#\1https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${REF}/assets/#g" README.md
+          rm README.md.bak
+          if grep -nE '(src="|]\()assets/' README.md; then exit 1; fi
 
       - name: Build sdist
         uses: PyO3/maturin-action@v1
