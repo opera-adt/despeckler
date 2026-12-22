@@ -1,0 +1,207 @@
+# despeckler
+
+Despeckling of large SAR rasters: total variation, in dB or with the speckle likelihood (MIDAL / MuLoG), and
+BM3D. The solvers are written in Rust; the Python API follows `skimage.restoration.denoise_tv_bregman`.
+
+| function | what it does |
+|---|---|
+| `denoise_tv_bregman(image, weight)` | Split-Bregman TV denoising, with the arguments and results of scikit-image |
+| `despeckle_homomorphic(image, weight)` | SAR intensity: clip, `10 log10`, TV, `10 ** (x / 10)` |
+| `despeckle_midal(image, looks, weight)` | SAR intensity: Gamma likelihood with a TV prior (MIDAL / MuLoG) |
+| `despeckle_bm3d(image, looks)` | SAR intensity: Gamma likelihood with a BM3D prior (MuLoG) |
+
+All four take a 2-D array, solve it in blocks, treat non-finite pixels as nodata and return float32.
+
+## Install
+
+Not on PyPI yet. Until the first release, build it from a clone (see [Development](#development)). After
+that:
+
+```bash
+pip install despeckler
+```
+
+The only runtime dependency is numpy. The release workflow builds wheels for Linux (x86_64, aarch64), macOS
+(arm64, x86_64) and Windows (x86_64), for Python 3.11 and later.
+
+## Usage
+
+```python
+import numpy as np
+from despeckler import denoise_tv_bregman, despeckle_bm3d, despeckle_homomorphic, despeckle_midal
+
+smooth_db = denoise_tv_bregman(image_db, weight=0.2)       # any image; here backscatter already in dB
+smooth = despeckle_homomorphic(gamma0, weight=0.2)         # linear power in, linear power out
+smooth = despeckle_midal(gamma0, looks=7.0, weight=0.2)    # same, with the speckle likelihood
+smooth = despeckle_bm3d(gamma0, looks=7.0)                 # speckle likelihood, BM3D instead of TV
+```
+
+### Parameters you will set
+
+- **`weight`** is scikit-image's data-fidelity weight: smaller smooths more. It is `1 / reg_param` in the
+  convention of distmetrics and of the MuLoG TV prior, so `weight=0.2` is `reg_param=5`. Its units are dB in
+  `despeckle_homomorphic` and natural log in `despeckle_midal`, so the same number is not the same strength.
+- **`sigma_scale`** sets the strength of `despeckle_bm3d`, and runs the other way: larger smooths more.
+- **`looks`** is the equivalent number of looks of the image. Measure it as mean² / variance over flat
+  windows; both data notebooks do this.
+- **`clip`** is the range intensity is clipped to before the log and again on output. The default is
+  `(1e-7, inf)`: the floor only guards the log, and there is no ceiling.
+- **`block_size`** (1024), **`halo`** (`block_size // 10`) and **`n_threads`** (all cores) control the
+  blocked solve. `block_size=None` solves the image as one block.
+
+### Nodata
+
+Non-finite pixels are filled from the nearest valid pixel inside each block for the solve, and come back as
+NaN. A block whose core holds no valid pixel is skipped.
+
+### Blocks
+
+Each block is solved together with a halo of surrounding pixels, and only the block is kept, so a block edge
+is not a boundary of the solve. Blocks stop on their own, so a blocked result differs slightly from a
+whole-image one: on the two real scenes in the notebooks the median difference is 0.002 to 0.003 dB.
+
+Memory is the input, the output and a fixed scratch area per thread (about 50 MB for MIDAL at the default
+block size). Lower `n_threads` to trade speed for memory.
+
+### `despeckle_midal` solvers
+
+`despeckle_midal` minimises `looks * sum(x + image * exp(-x)) + TV(x) / weight` over the log intensity `x`.
+Two solvers minimise it, and converged they give the same image away from the raster edge.
+
+- `solver='direct'` (default) folds a Newton step on the likelihood into every TV sweep, so there is one
+  loop. `max_num_iter` and `eps` govern it. At the raster edge it reflects from the current estimate.
+- `solver='admm'` alternates a TV solve with Newton steps on the likelihood, and takes about twice as long.
+  Its own defaults carry the TV state between iterations and run 15 iterations of 1 Newton step.
+  `solver='admm', warm_start=False, admm_iter=6, newton_iter=3` is the MuLoG loop with a scikit-image TV
+  prior, sweep for sweep. At the raster edge it reflects from the solver input, as scikit-image does.
+
+At their default stopping rules neither solver is fully converged, so the two differ by a few thousandths of
+a dB at most pixels and by more around bright point targets. Lower `eps` to tighten either.
+
+On flat ground the Gamma likelihood has no power bias, unlike averaging in dB. Where texture or point
+targets are smoothed away, any smoother loses some power; this library does not calibrate that back.
+
+### `despeckle_bm3d`
+
+The ADMM loop of `despeckle_midal(solver='admm')` with BM3D in place of the TV solve: six passes of BM3D on the log
+intensity, each followed by Newton steps on the likelihood. BM3D is the `bm3d_core` crate of
+[bm3dornl](https://github.com/ornlneutronimaging/bm3dornl) in its white-noise mode, compiled into the
+extension, so there is nothing extra to install. It keeps texture and thin lines that TV flattens, and costs
+thirty to forty times as much.
+
+- Blocks are solved one after another, because BM3D already uses every thread inside a block.
+- BM3D places a reference patch every `step_size` pixels and its result depends on where that grid sits.
+  The grid is anchored to the raster, so the result does not depend on the block layout for that reason.
+- BM3D makes discrete choices, so the loop amplifies rounding: results repeat exactly for a fixed layout and
+  `n_threads`, and differ by about a hundredth of a dB at the median between layouts or thread counts.
+
+## Measured
+
+On an Apple M2 Max (12 cores) that was also running other jobs, so read the ratios rather than the absolute
+numbers. Everything here comes from the notebooks.
+
+| | before | `despeckler` |
+|---|---|---|
+| one TV sweep, per pixel, one thread | 13.4 ns (scikit-image) | 2.8 ns |
+| 8192 × 8192 raster, dB TV | 23.3 s (scikit-image, whole image, 1 thread) | 0.94 s |
+| 8192 × 8192 raster, MIDAL | 18.1 s (MuLoG in Python, blocks, 8 threads) | 1.36 s (3.21 s with `solver='admm'`) |
+| RTC-S1 burst, VV + VH | 4.34 s (scikit-image dB TV) | dB TV 0.29 s; MIDAL 0.45 s; BM3D 15.6 s |
+| NISAR GCOV window, HH + HV | 6.81 s (scikit-image dB TV) | dB TV 0.30 s; MIDAL 0.52 s; BM3D 26.1 s |
+| peak memory, 8192 × 8192 (0.27 GB) | 2.59 GB (scikit-image dB TV) | 1.17 GB dB TV, 1.24 GB MIDAL |
+| peak memory, 16384 × 16384 (1.07 GB) | | MIDAL 2.85 GB on 12 threads, 2.45 GB on 4 |
+
+The `despeckler` times use all 12 cores. Solved as one block (`block_size=None`), `denoise_tv_bregman` stops on
+the same sweep as scikit-image and agrees with it to 1e-6 of the image's peak (2e-5 dB); the test in
+`tests/test_tv_bregman.py` explains the float32 rounding behind that difference. Peak memory includes about
+0.1 GB of interpreter and imports.
+
+## Notebooks
+
+| notebook | what it shows |
+|---|---|
+| [`0_basic_demo.ipynb`](notebooks/0_basic_demo.ipynb) | Start here: each routine called once on an RTC-S1 image, with its arguments explained |
+| [`1_rtc_s1.ipynb`](notebooks/1_rtc_s1.ipynb) | An OPERA RTC-S1 burst (VV, VH) in depth: looks, every method, ratio images, radiometry, convergence |
+| [`2_nisar_gcov.ipynb`](notebooks/2_nisar_gcov.ipynb) | The same on a 29 km window of a NISAR GCOV frame (HH, HV), read as a subset |
+| [`3_benchmark.ipynb`](notebooks/3_benchmark.ipynb) | Speed against scikit-image, the MIDAL solvers, threads, memory, seams |
+| [`4_tile_application.ipynb`](notebooks/4_tile_application.ipynb) | Applying the routines to a larger area: blocks, halos, threads, and file-to-file tiling |
+
+The notebooks import their plotting, raster I/O and reference code by name from small modules beside them:
+`plotting.py`, `rio_tools.py`, `speckle.py`, `baselines.py` and `benchmark.py`.
+
+The data notebooks need an Earthdata login in `~/.netrc`. The two GCOV notebooks also need `ni_stitcher`
+for their first run, which is not on PyPI yet, so it is not in the environment: install it from a local
+clone with `pixi run pip install --no-deps -e ../ni-stitcher`.
+
+## Development
+
+[pixi](https://pixi.sh) provides the whole toolchain, Rust included.
+
+```bash
+pixi install
+pixi run develop      # compile the extension into the environment; re-run after editing src/
+pixi run test         # pytest, without the notebook tests
+pixi run cargo-test   # Rust unit tests
+pixi run lint         # ruff
+pixi run clippy
+pixi run lab          # JupyterLab
+```
+
+- Local builds report version `0.0.0`, the version in `Cargo.toml`. CI builds take theirs from the git tag
+  (see [Versions](#versions)).
+- The Rust is in `src/`: `tv.rs` (the TV sweep), `midal.rs` (ADMM), `direct.rs` (single-loop MIDAL),
+  `bm3d.rs` (the BM3D prior), `fill.rs` (nearest-valid fill), `blocks.rs` (the blocked driver), `lib.rs`
+  (the Python binding).
+- `bm3dornl`, the Python package of the same BM3D, is in the development environment only so that a test
+  can check the compiled-in copy against it.
+- `pytest -m notebook` runs the notebooks with papermill; it needs the network.
+- On the first of each month, `update-lockfile.yml` re-solves `pixi.lock` within the bounds in `pyproject.toml`
+  and opens a pull request listing what moved. Upper bounds (a new major version) are raised by hand.
+
+## Trunk-based development and releasing
+
+`main` is the only long-lived branch (the trunk), and a release is a tag on it.
+
+### Making a change
+
+1. Branch from `main`. Keep the branch short-lived: one change, merged within days, so it never drifts far
+   from `main`.
+2. Open a pull request into `main`. CI runs ruff, clippy, the Rust tests and the Python tests on Python 3.11
+   to 3.14. If the change touches the build (`src/`, `python/`, `tests/`, `Cargo.toml`, `pyproject.toml`),
+   CI also builds and tests the release wheels, without publishing them.
+3. Merge once CI passes and the change is reviewed. Write the pull request title for a user: it becomes a
+   line in the release notes.
+
+Every merge has passed CI, so `main` is always releasable. A release is then just a choice of commit. There
+is no version number to bump and no changelog file: the version comes from the tag and the notes from the
+pull request titles.
+
+### Cutting a release
+
+1. On GitHub, draft a new release. In it, create the tag `vX.Y.Z` on `main` and click **Generate release
+   notes**. The notes list the titles of the pull requests merged since the last release. `.github/release.yml`
+   leaves out the monthly lockfile updates and pull requests from dependabot and pre-commit-ci.
+2. Publish the release. `pypi-release.yml` checks that the tag matches the version, builds and tests a wheel
+   per platform and the sdist, publishes them to PyPI and attaches them to the release.
+
+### Versions
+
+setuptools_scm computes the version from the git tags. On the tag `v0.2.0` the version is `0.2.0`. A build
+N commits after it is `0.2.0.post1.devN+g<sha>`, so a wheel from an untagged commit can never be mistaken
+for a release.
+
+### Patching an older release
+
+A fix always lands on `main` first. If an older release needs it too, branch `release/X.Y` from that
+release's tag, cherry-pick the fix from `main`, and publish the next patch tag (`vX.Y.Z+1`) from that branch
+instead of `main`. CI runs on `release/*` branches as it does on `main`.
+
+## References
+
+- Bioucas-Dias and Figueiredo, [Multiplicative Noise Removal Using Variable Splitting and Constrained
+  Optimization](https://arxiv.org/abs/0912.1845), 2010.
+- Deledalle et al., [MuLoG: Multi-channel Logarithm with Gaussian denoising](https://arxiv.org/abs/1704.05335),
+  2017.
+- Goldstein and Osher, The Split Bregman Method for L1-Regularized Problems, 2009.
+- Dabov et al., Image Denoising by Sparse 3-D Transform-Domain Collaborative Filtering, 2007.
+- The TV solver derives from [scikit-image](https://scikit-image.org) (BSD-3-Clause) and the BM3D prior is
+  [bm3dornl](https://github.com/ornlneutronimaging/bm3dornl)'s `bm3d_core` (MIT); see `LICENSE.txt`.

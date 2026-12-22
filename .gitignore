@@ -1,0 +1,59 @@
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+
+# Rust build output and the extension maturin places beside the python sources
+target/
+python/despeckler/*.so
+python/despeckler/*.pyd
+*.dSYM/
+
+# vscode
+.vscode/
+.vs_code/
+
+# Mac files
+**/.DS_Store
+
+# Notebook Files
+**/.ipynb_checkpoints/
+**/ipynb_checkpoints/
+
+# Jupyter files
+*.db
+.jupyter/
+
+# Ruff
+.ruff_cache
+
+# pytest files
+.pytest_cache/
+tests/out/
+
+# pyenv files
+.python-version
+
+# Rope files
+.ropeproject/
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Python build / distribution files
+build/
+/dist/
+**/*.egg-info
+
+# env
+.env
+
+# Rasters downloaded by the notebooks
+notebooks/data/
+notebooks/*.tif
+notebooks/*.h5
+
+# Claude working files
+CLAUDE.md
+claude/

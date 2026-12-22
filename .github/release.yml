@@ -1,0 +1,7 @@
+changelog:
+  exclude:
+    labels:
+      - pixi-lock
+    authors:
+      - dependabot
+      - pre-commit-ci

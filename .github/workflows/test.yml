@@ -1,0 +1,79 @@
+name: Run Pytest
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'release/*'
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: pytest (${{ matrix.os }}, python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            environment: py311
+            python: "3.11"
+          - os: ubuntu-latest
+            environment: py312
+            python: "3.12"
+          - os: ubuntu-latest
+            environment: py313
+            python: "3.13"
+          - os: ubuntu-latest
+            environment: py314
+            python: "3.14"
+          - os: macos-latest
+            environment: py311
+            python: "3.11"
+          - os: macos-latest
+            environment: py314
+            python: "3.14"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: prefix-dev/setup-pixi@v0.10.1
+        with:
+          pixi-version: latest
+          environments: ${{ matrix.environment }}
+          activate-environment: true
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.environment }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Check python version
+        run: pixi run -e ${{ matrix.environment }} python -c "import sys; assert sys.version.startswith('${{ matrix.python }}.'), sys.version"
+
+      - name: Build the extension
+        run: pixi run -e ${{ matrix.environment }} develop
+
+      - name: Pytest
+        run: pixi run -e ${{ matrix.environment }} pytest . -m 'not notebook'
+
+  cargo-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: prefix-dev/setup-pixi@v0.10.1
+        with:
+          pixi-version: latest
+          environments: py314
+          activate-environment: true
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo test
+        run: pixi run -e py314 cargo-test

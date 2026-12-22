@@ -1,0 +1,192 @@
+name: Distribute to PyPI
+
+# Publishing a GitHub release (tag `vX.Y.Z` on main, or on a `release/X.Y` branch for a patch) builds a wheel
+# per platform and the sdist, tests each, publishes them to PyPI and attaches them to that release. Pull
+# requests that touch the build build and test the same files without publishing.
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - src/**
+      - python/**
+      - tests/**
+      - Cargo.toml
+      - Cargo.lock
+      - pyproject.toml
+      - .github/workflows/pypi-release.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # The version is the git tag, computed by setuptools_scm from [tool.setuptools_scm] in pyproject.toml:
+  # `0.2.0` on the tag `v0.2.0`, `0.2.0.post1.devN+g<sha>` N commits after it. maturin cannot read git, so
+  # each build job writes it into pyproject.toml in place of `dynamic = ["version"]`.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.scm.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - id: scm
+        run: |
+          python -m pip install 'setuptools-scm>=9'
+          echo "version=$(python -m setuptools_scm)" >> "$GITHUB_OUTPUT"
+
+      - name: Check the release tag is the version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ steps.scm.outputs.version }}
+        run: |
+          echo "tag ${TAG}, version ${VERSION}"
+          test "${TAG#v}" = "${VERSION}"
+
+  wheels:
+    name: wheel (${{ matrix.target }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Stamp the version
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sed -i.bak -e "s/^dynamic = \[\"version\"\]/version = \"${VERSION}\"/" pyproject.toml
+          rm pyproject.toml.bak
+          grep -q "^version = \"${VERSION}\"" pyproject.toml
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: 2014
+          args: --release --locked --out dist
+
+      - name: Test the wheel
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install dist/*.whl pytest scikit-image scipy
+          python -m pytest tests -m 'not notebook'
+          python -c "import despeckler; print(despeckler.__version__)"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist
+
+  sdist:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Stamp the version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sed -i.bak -e "s/^dynamic = \[\"version\"\]/version = \"${VERSION}\"/" pyproject.toml
+          rm pyproject.toml.bak
+          grep -q "^version = \"${VERSION}\"" pyproject.toml
+
+      - name: Build sdist
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Test the sdist
+        run: |
+          python -m pip install dist/*.tar.gz
+          cd "$RUNNER_TEMP"
+          python -c "import despeckler; print(despeckler.__version__)"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-sdist
+          path: dist
+
+  publish:
+    if: github.event_name == 'release'
+    needs: [version, wheels, sdist]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Check distributions
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          ls -l dist
+          shopt -s nullglob
+          files=(dist/despeckler-"${VERSION}"-*.whl dist/despeckler-"${VERSION}".tar.gz)
+          test "${#files[@]}" -eq 6
+
+      - name: upload to PyPI.org
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          user: __token__
+          password: ${{ secrets.OPERA_PST_PYPI_TOKEN }}
+
+  release-assets:
+    if: github.event_name == 'release'
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Attach distributions to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/* --clobber

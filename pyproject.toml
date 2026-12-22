@@ -1,0 +1,191 @@
+[build-system]
+requires = ["maturin>=1.15,<2"]
+build-backend = "maturin"
+
+[project]
+name = "despeckler"
+requires-python = ">=3.11"
+authors = [
+    { name = "Charlie Marshak and OPERA Project Science Team", email = "opera-pst-dev@jpl.nasa.gov" },
+]
+description = "Despeckling of large SAR rasters (total variation, MIDAL, BM3D) with a Rust core"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE.txt"]
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "Natural Language :: English",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Rust",
+]
+dynamic = ["version"]
+dependencies = ["numpy>=2"]
+
+[project.urls]
+Homepage = "https://github.com/opera-adt/despeckler"
+"Bug Tracker" = "https://github.com/opera-adt/despeckler/issues"
+
+[tool.maturin]
+python-source = "python"
+module-name = "despeckler._core"
+bindings = "pyo3"
+exclude = [".github/**", ".pixi/**", "claude/**", "notebooks/**", "target/**", "pixi.lock"]
+
+# The version is the git tag, with the scheme of nisar-water: `v0.2.0` is 0.2.0, and N commits later
+# 0.2.0.post1.devN+g<sha>. maturin cannot read git, so the release workflow runs setuptools_scm with this
+# table and writes the result in place of `dynamic = ["version"]`. Local builds take Cargo.toml's 0.0.0.
+[tool.setuptools_scm]
+fallback_version = "0.0.0"
+version_scheme = "no-guess-dev"
+
+[tool.setuptools_scm.scm.git]
+describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "v[0-9]*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["notebook: executes a notebook with papermill (deselected in CI)"]
+
+[tool.ruff]
+line-length = 120
+src = ["python", "tests"]
+exclude = [
+    ".eggs",
+    ".git",
+    ".ipynb_checkpoints",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".vscode",
+    "__pypackages__",
+    "_build",
+    "build",
+    "dist",
+    "site-packages",
+    "notebooks/*",
+    "tests/data/*",
+]
+indent-width = 4
+
+[tool.ruff.format]
+quote-style = "single"
+indent-style = "space"
+
+[tool.ruff.lint]
+select = [
+    "F",   # flake8: https://docs.astral.sh/ruff/rules/#flake8-f
+    "E",   # flake8: https://docs.astral.sh/ruff/rules/#flake8-e
+    "I",   # isort: https://docs.astral.sh/ruff/rules/#isort-i
+    "UP",  # pyupgrade: https://docs.astral.sh/ruff/rules/#pyupgrade-up
+    "D",   # pydocstyle: https://docs.astral.sh/ruff/rules/#pydocstyle-d
+    "ANN", # annotations: https://docs.astral.sh/ruff/rules/#flake8-annotations-ann
+    "PTH", # use-pathlib-pth: https://docs.astral.sh/ruff/rules/#flake8-use-pathlib-pth
+    "TRY", # tryceratops
+    "Q",   # flake8-quotes: https://docs.astral.sh/ruff/rules/#flake8-quotes-q
+]
+ignore = [
+    "D100",   # Missing docstring in public module
+    "D101",   # Missing docstring in public class
+    "D102",   # Missing docstring in public method
+    "D103",   # Missing docstring in public function
+    "D104",   # Missing docstring in public package
+    "D105",   # Missing docstring in magic method
+    "D203",   # 1 blank line required before class docstring
+    "D213",   # Multi-line docstring summary should start at the second line
+    "TRY003", # Avoid specifying long messages outside the exception
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.flake8-quotes]
+inline-quotes = "single"
+
+[tool.ruff.lint.isort]
+case-sensitive = true
+lines-after-imports = 2
+
+[tool.pixi.workspace]
+channels = ["conda-forge"]
+platforms = ["linux-64", "osx-arm64", "osx-64"]
+
+# The extension is installed by `pixi run develop`, not as an editable pypi dependency:
+# with an editable entry a Rust compile error would block every pixi task, the linter included.
+[tool.pixi.tasks]
+develop = "maturin develop --release"
+test = { cmd = "pytest . -m 'not notebook'", depends-on = ["develop"] }
+lint = "ruff check python tests"
+fix = "ruff check --fix python tests"
+format = "ruff format python tests"
+format-check = "ruff format --diff python tests"
+cargo-fmt = "cargo fmt"
+clippy = "cargo clippy --all-targets --locked -- -D warnings"
+cargo-test = "cargo test --no-default-features --locked"
+
+[tool.pixi.dependencies]
+python = ">=3.11,<4"
+numpy = ">=2.2,<3"
+maturin = ">=1.15,<2"
+rust = ">=1.85,<2"
+pip = "*"
+pytest = ">=9,<10"
+ruff = ">=0.16,<1"
+scikit-image = ">=0.25,<0.27"
+scipy = ">=1.15,<2"
+
+# What the notebooks need beyond the library: plotting, raster I/O and data access for
+# OPERA RTC-S1 (asf_search) and NISAR GCOV (the dependencies of ni_stitcher, see notebooks/2_nisar_gcov.ipynb).
+[tool.pixi.feature.notebooks.dependencies]
+jupyterlab = ">=4.6,<5"
+jupyter-collaboration = ">=5,<6"
+papermill = ">=2.7,<3"
+matplotlib-base = ">=3.10,<4"
+pandas = ">=2.3,<4"
+rasterio = ">=1.4,<2"
+asf_search = ">=12"
+earthaccess = ">=0.15,<1"
+h5py = ">=3.14,<4"
+fsspec = ">=2025"
+aiohttp = ">=3.12,<4"
+geopandas = ">=1.1,<2"
+pyarrow = ">=16"
+requests = ">=2.32,<3"
+dem_stitcher = ">=3,<4"
+
+# The Python package of the BM3D that is compiled into the extension (the `bm3d_core` crate at the same
+# version). Only the parity test uses it, and it ships wheels for these two platforms only.
+[tool.pixi.feature.notebooks.target.osx-arm64.pypi-dependencies]
+bm3dornl = ">=0.11,<0.12"
+
+[tool.pixi.feature.notebooks.target.linux-64.pypi-dependencies]
+bm3dornl = ">=0.11,<0.12"
+
+[tool.pixi.feature.notebooks.tasks]
+lab = { cmd = "jupyter lab", depends-on = ["develop"] }
+
+[tool.pixi.feature.py311.dependencies]
+python = "3.11.*"
+
+[tool.pixi.feature.py312.dependencies]
+python = "3.12.*"
+
+[tool.pixi.feature.py313.dependencies]
+python = "3.13.*"
+
+[tool.pixi.feature.py314.dependencies]
+python = "3.14.*"
+
+# `default` is the local environment: newest python plus the notebook stack.
+# py311..py314 are lean build/test environments for the CI matrix, built on demand.
+[tool.pixi.environments]
+default = { features = ["py314", "notebooks"], solve-group = "py314" }
+py311 = { features = ["py311"], solve-group = "py311" }
+py312 = { features = ["py312"], solve-group = "py312" }
+py313 = { features = ["py313"], solve-group = "py313" }
+py314 = { features = ["py314"], solve-group = "py314" }
