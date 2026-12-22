@@ -14,12 +14,27 @@ All four take a 2-D array, solve it in blocks, treat non-finite pixels as nodata
 
 ## Install
 
-Not on PyPI yet. Until the first release, build it from a clone (see [Development](#development)). After
-that:
+Install it with [uv](https://docs.astral.sh/uv/) or [pixi](https://pixi.sh).
+
+Until the first release, despeckler is not on PyPI. Install it from GitHub instead. That compiles the
+Rust extension, so it needs a Rust toolchain ([rustup](https://rustup.rs)):
 
 ```bash
-pip install despeckler
+uv add "despeckler @ git+https://github.com/opera-adt/despeckler"           # in a uv project
+uv pip install "despeckler @ git+https://github.com/opera-adt/despeckler"   # in any virtual environment
+pixi add --pypi "despeckler @ git+https://github.com/opera-adt/despeckler"  # in a pixi workspace
 ```
+
+Once it is released, install the prebuilt wheel, with no Rust needed. pixi takes it from PyPI, since
+despeckler is not on conda-forge:
+
+```bash
+uv add despeckler
+uv pip install despeckler
+pixi add --pypi despeckler
+```
+
+To work on despeckler itself, clone it and use the pixi environment (see [Development](#development)).
 
 The only runtime dependency is numpy. The release workflow builds wheels for Linux (x86_64, aarch64), macOS
 (arm64, x86_64) and Windows (x86_64), for Python 3.11 and later.
@@ -142,6 +157,7 @@ pixi run develop      # compile the extension into the environment; re-run after
 pixi run test         # pytest, without the notebook tests
 pixi run cargo-test   # Rust unit tests
 pixi run lint         # ruff
+pixi run typecheck    # ty, against the Rust signatures in python/despeckler/_core.pyi
 pixi run clippy
 pixi run lab          # JupyterLab
 ```
@@ -203,5 +219,20 @@ instead of `main`. CI runs on `release/*` branches as it does on `main`.
   2017.
 - Goldstein and Osher, The Split Bregman Method for L1-Regularized Problems, 2009.
 - Dabov et al., Image Denoising by Sparse 3-D Transform-Domain Collaborative Filtering, 2007.
-- The TV solver derives from [scikit-image](https://scikit-image.org) (BSD-3-Clause) and the BM3D prior is
-  [bm3dornl](https://github.com/ornlneutronimaging/bm3dornl)'s `bm3d_core` (MIT); see `LICENSE.txt`.
+- van der Walt et al., [scikit-image: image processing in Python](https://doi.org/10.7717/peerj.453), PeerJ,
+  2014.
+
+## Acknowledgements
+
+- The TV solver in `src/tv.rs` and `src/direct.rs` derives from the split-Bregman solver of
+  [scikit-image](https://scikit-image.org) (BSD-3-Clause). `denoise_tv_bregman` keeps its Python API, and
+  the tests check results against it.
+- The BM3D prior is [bm3dornl](https://github.com/ornlneutronimaging/bm3dornl)'s `bm3d_core` crate (MIT).
+- This code was generated with the help of agentic AI (Claude Code, by Anthropic). Its results are checked
+  by the tests against scikit-image and against a NumPy reference of the MuLoG loop.
+
+## License
+
+despeckler is licensed under the Apache License, Version 2.0 (copyright Caltech). `LICENSE.txt` also
+reproduces the notices of the third-party code it derives from or compiles in: scikit-image (BSD-3-Clause),
+bm3d_core (MIT), rust-numpy (BSD-2-Clause), and the Rust crates it uses under Apache-2.0.

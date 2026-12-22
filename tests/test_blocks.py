@@ -1,3 +1,5 @@
+from typing import Any
+
 import numpy as np
 import pytest
 from skimage.restoration import denoise_tv_bregman as skimage_tv
@@ -6,7 +8,7 @@ from despeckler import denoise_tv_bregman, despeckle_homomorphic
 from reference import fill_nearest, speckle, to_db, tv_blocks
 
 
-SWEEPS = {'max_num_iter': 15, 'eps': 0.0}
+SWEEPS: dict[str, Any] = {'max_num_iter': 15, 'eps': 0.0}
 
 
 @pytest.mark.parametrize(('block', 'halo'), [(128, 32), (100, 0), (64, 200)])

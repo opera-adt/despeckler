@@ -16,4 +16,4 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 * Blocked solving for all routines (`block_size`, `halo`, `n_threads`): each block is solved inside a halo that is discarded, blocks run on a thread pool with the GIL released, and memory is the input, the output and a fixed scratch area per thread.
 * Nodata handling: non-finite pixels are filled from the nearest valid pixel inside each block for the solve and returned as NaN; blocks without data are skipped.
 * Notebooks: a basic demo on an OPERA RTC-S1 burst, a full comparison on that burst and on a subset of a NISAR GCOV frame, a benchmark, and applying the routines in tiles to a larger area.
-* Tests against scikit-image and a NumPy reference of the MuLoG loop, and GitHub Actions for tests, linting (ruff, rustfmt, clippy) and wheels on PyPI built from each GitHub release.
+* Tests against scikit-image and a NumPy reference of the MuLoG loop, and GitHub Actions for tests, linting (ruff, rustfmt, clippy), type checking with ty and wheels on PyPI built from each GitHub release.

@@ -1,3 +1,5 @@
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -6,9 +8,9 @@ from reference import direct, fill_nearest, mulog, speckle
 
 
 LOOKS = 7.0
-SWEEPS = {'max_num_iter': 10, 'eps': 0.0}
-MULOG = {'solver': 'admm', 'warm_start': False, 'admm_iter': 6, 'newton_iter': 3}
-CONVERGED = {'eps': 1e-6, 'max_num_iter': 3000}
+SWEEPS: dict[str, Any] = {'max_num_iter': 10, 'eps': 0.0}
+MULOG: dict[str, Any] = {'solver': 'admm', 'warm_start': False, 'admm_iter': 6, 'newton_iter': 3}
+CONVERGED: dict[str, Any] = {'eps': 1e-6, 'max_num_iter': 3000}
 BORDER = 16
 
 
@@ -24,7 +26,7 @@ def interior(x: np.ndarray) -> np.ndarray:
 @pytest.mark.parametrize('isotropic', [True, False])
 def test_cold_start_matches_the_reference_at_equal_sweeps(looks: float, isotropic: bool) -> None:
     intensity = speckle((96, 120), looks=looks)
-    settings = {'admm_iter': 4, 'newton_iter': 3, 'isotropic': isotropic, **SWEEPS}
+    settings: dict[str, Any] = {'admm_iter': 4, 'newton_iter': 3, 'isotropic': isotropic, **SWEEPS}
     expected = mulog(intensity, looks, weight=0.2, **settings)
     result = despeckle_midal(intensity, looks, weight=0.2, solver='admm', warm_start=False, **settings)
     assert result.dtype == np.float32
@@ -41,7 +43,7 @@ def test_mulog_settings_stay_close_to_the_reference() -> None:
 @pytest.mark.parametrize('looks', [1.0, 7.0])
 def test_warm_and_cold_start_converge_to_the_same_image(looks: float) -> None:
     intensity = speckle((80, 80), seed=2, looks=looks)
-    admm = {'solver': 'admm', **CONVERGED}
+    admm: dict[str, Any] = {'solver': 'admm', **CONVERGED}
     cold = despeckle_midal(intensity, looks, warm_start=False, admm_iter=150, newton_iter=3, **admm)
     warm = despeckle_midal(intensity, looks, warm_start=True, admm_iter=400, newton_iter=1, **admm)
     assert difference_db(warm, cold).max() < 0.02
@@ -85,7 +87,7 @@ def test_nodata_is_restored() -> None:
     intensity = speckle((120, 100), seed=6)
     intensity[90:] = np.nan
     valid = np.isfinite(intensity)
-    settings = {'admm_iter': 3, 'newton_iter': 3, **SWEEPS}
+    settings: dict[str, Any] = {'admm_iter': 3, 'newton_iter': 3, **SWEEPS}
     expected = mulog(fill_nearest(intensity, valid), LOOKS, weight=0.2, **settings)
     result = despeckle_midal(intensity, LOOKS, solver='admm', warm_start=False, **settings)
     assert np.array_equal(np.isnan(result), ~valid)

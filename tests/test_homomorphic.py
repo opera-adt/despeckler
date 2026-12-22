@@ -1,3 +1,5 @@
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -5,7 +7,7 @@ from despeckler import despeckle_homomorphic
 from reference import homomorphic, speckle
 
 
-SWEEPS = {'max_num_iter': 15, 'eps': 0.0}
+SWEEPS: dict[str, Any] = {'max_num_iter': 15, 'eps': 0.0}
 
 
 def difference_db(a: np.ndarray, b: np.ndarray) -> np.ndarray:

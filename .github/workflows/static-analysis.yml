@@ -1,4 +1,4 @@
-name: Static Analysis (Ruff, rustfmt, Clippy)
+name: Static Analysis (Ruff, ty, rustfmt, Clippy)
 
 on:
   push:
@@ -33,6 +33,19 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           pixi run -e py314 ruff format --diff python tests || (echo 'Run `pixi run format` to automatically re-format.' && exit 1)
+
+  ty:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: prefix-dev/setup-pixi@v0.10.1
+        with:
+          pixi-version: latest
+          environments: py314
+
+      - name: ty check
+        run: pixi run -e py314 ty check --output-format github
 
   cargo:
     runs-on: ubuntu-latest

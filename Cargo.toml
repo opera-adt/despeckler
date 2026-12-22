@@ -3,6 +3,7 @@ name = "despeckler"
 # the version of local builds only: CI builds take the git tag (see [tool.setuptools_scm] in pyproject.toml)
 version = "0.0.0"
 edition = "2024"
+license = "Apache-2.0"
 rust-version = "1.85"
 publish = false
 

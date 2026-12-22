@@ -38,9 +38,9 @@ module-name = "despeckler._core"
 bindings = "pyo3"
 exclude = [".github/**", ".pixi/**", "claude/**", "notebooks/**", "target/**", "pixi.lock"]
 
-# The version is the git tag, with the scheme of nisar-water: `v0.2.0` is 0.2.0, and N commits later
-# 0.2.0.post1.devN+g<sha>. maturin cannot read git, so the release workflow runs setuptools_scm with this
-# table and writes the result in place of `dynamic = ["version"]`. Local builds take Cargo.toml's 0.0.0.
+# The version is the git tag: `v0.2.0` is 0.2.0, and N commits later 0.2.0.post1.devN+g<sha>. maturin
+# cannot read git, so the release workflow runs setuptools_scm with this table and writes the result in place
+# of `dynamic = ["version"]`. Local builds take Cargo.toml's 0.0.0.
 [tool.setuptools_scm]
 fallback_version = "0.0.0"
 version_scheme = "no-guess-dev"
@@ -51,6 +51,17 @@ describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match",
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["notebook: executes a notebook with papermill (deselected in CI)"]
+
+# ty checks the package against the Rust signatures in python/despeckler/_core.pyi, so the extension need not
+# be built. bm3dornl is in the notebooks environment only; it is Any everywhere so CI and local runs agree.
+[tool.ty.environment]
+root = ["python", "tests"]
+
+[tool.ty.src]
+include = ["python", "tests"]
+
+[tool.ty.analysis]
+replace-imports-with-any = ["bm3dornl"]
 
 [tool.ruff]
 line-length = 120
@@ -124,6 +135,7 @@ lint = "ruff check python tests"
 fix = "ruff check --fix python tests"
 format = "ruff format python tests"
 format-check = "ruff format --diff python tests"
+typecheck = "ty check"
 cargo-fmt = "cargo fmt"
 clippy = "cargo clippy --all-targets --locked -- -D warnings"
 cargo-test = "cargo test --no-default-features --locked"
@@ -136,6 +148,7 @@ rust = ">=1.85,<2"
 pip = "*"
 pytest = ">=9,<10"
 ruff = ">=0.16,<1"
+ty = ">=1.5,<2"
 scikit-image = ">=0.25,<0.27"
 scipy = ">=1.15,<2"
 
