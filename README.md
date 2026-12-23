@@ -62,8 +62,8 @@ conda install -c conda-forge despeckler    # in a conda environment
 
 The PyPI package's only runtime dependency is numpy. Reading and writing raster files, with
 `despeckler.rio_tools` or the [`despeckler` command](#command-line), needs rasterio and click, which the `io`
-extra adds: `uv pip install "despeckler[io]"`. The conda-forge package always includes them. Wheels are built for Linux (x86_64, aarch64), macOS (arm64, x86_64) and
-Windows (x86_64), for Python 3.11 and later.
+extra adds: `uv pip install "despeckler[io]"`. The conda-forge package always includes them. Wheels are built
+for Linux (x86_64, aarch64), macOS (arm64, x86_64) and Windows (x86_64), for Python 3.11 and later.
 
 To get unreleased changes from `main`, install from GitHub instead. That compiles the Rust extension, so it
 needs a Rust toolchain ([rustup](https://rustup.rs)):
