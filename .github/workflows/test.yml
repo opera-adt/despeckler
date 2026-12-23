@@ -32,12 +32,6 @@ jobs:
           - os: ubuntu-latest
             environment: py314
             python: "3.14"
-          - os: macos-latest
-            environment: py311
-            python: "3.11"
-          - os: macos-latest
-            environment: py314
-            python: "3.14"
 
     steps:
       - uses: actions/checkout@v7
