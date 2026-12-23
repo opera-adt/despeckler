@@ -2,6 +2,7 @@ changelog:
   exclude:
     labels:
       - pixi-lock
+      - dependencies
     authors:
-      - dependabot
-      - pre-commit-ci
+      - dependabot[bot]
+      - pre-commit-ci[bot]

@@ -1,5 +1,8 @@
 # despeckler
 
+[![Tests](https://github.com/opera-adt/despeckler/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/opera-adt/despeckler/actions/workflows/test.yml?query=branch%3Amain)
+[![PyPI](https://img.shields.io/pypi/v/despeckler.svg)](https://pypi.org/project/despeckler/)
+
 Despeckling of large SAR rasters, one channel at a time: total variation, in dB or with the speckle likelihood
 (MIDAL / MuLoG), and BM3D. The solvers are written in Rust; the Python API follows
 `skimage.restoration.denoise_tv_bregman`.
