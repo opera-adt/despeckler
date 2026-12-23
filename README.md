@@ -3,6 +3,7 @@
 [![Tests](https://github.com/opera-adt/despeckler/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/opera-adt/despeckler/actions/workflows/test.yml?query=branch%3Amain)
 [![Release to PyPI](https://github.com/opera-adt/despeckler/actions/workflows/pypi-release.yml/badge.svg?event=release)](https://github.com/opera-adt/despeckler/actions/workflows/pypi-release.yml?query=event%3Arelease)
 [![PyPI](https://img.shields.io/pypi/v/despeckler.svg)](https://pypi.org/project/despeckler/)
+[![conda-forge](https://img.shields.io/conda/vn/conda-forge/despeckler.svg)](https://anaconda.org/conda-forge/despeckler)
 
 Despeckling of large SAR rasters, one channel at a time: total variation, in dB or with the speckle likelihood
 (MIDAL / MuLoG), and BM3D. The solvers are written in Rust; the Python API follows
@@ -49,18 +50,19 @@ the polarimetric information. Use despeckler when the power of each channel is w
 
 ## Install
 
-Install the prebuilt wheel from PyPI with [uv](https://docs.astral.sh/uv/) or [pixi](https://pixi.sh). No
-Rust toolchain is needed. pixi takes it from PyPI, since despeckler is not on conda-forge:
+Install the prebuilt package from PyPI with [uv](https://docs.astral.sh/uv/), or from conda-forge with
+[pixi](https://pixi.sh) or conda. No Rust toolchain is needed:
 
 ```bash
-uv add despeckler            # in a uv project
-uv pip install despeckler    # in any virtual environment
-pixi add --pypi despeckler   # in a pixi workspace
+uv add despeckler                          # in a uv project
+uv pip install despeckler                  # in any virtual environment
+pixi add despeckler                        # in a pixi workspace
+conda install -c conda-forge despeckler    # in a conda environment
 ```
 
-The only runtime dependency is numpy. Reading and writing raster files, with `despeckler.rio_tools` or the
-[`despeckler` command](#command-line), needs rasterio and click, which the `io` extra adds:
-`uv pip install "despeckler[io]"`. Wheels are built for Linux (x86_64, aarch64), macOS (arm64, x86_64) and
+The PyPI package's only runtime dependency is numpy. Reading and writing raster files, with
+`despeckler.rio_tools` or the [`despeckler` command](#command-line), needs rasterio and click, which the `io`
+extra adds: `uv pip install "despeckler[io]"`. The conda-forge package always includes them. Wheels are built for Linux (x86_64, aarch64), macOS (arm64, x86_64) and
 Windows (x86_64), for Python 3.11 and later.
 
 To get unreleased changes from `main`, install from GitHub instead. That compiles the Rust extension, so it
@@ -236,7 +238,7 @@ rasterio and click, which the `io` extra installs:
 ```bash
 uv add "despeckler[io]"            # in a uv project
 uv pip install "despeckler[io]"    # in any virtual environment
-pixi add --pypi "despeckler[io]"   # in a pixi workspace
+pixi add despeckler                # in a pixi workspace: conda-forge's package includes both
 ```
 
 There is one command per routine:
