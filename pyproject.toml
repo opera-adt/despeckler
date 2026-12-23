@@ -38,6 +38,7 @@ despeckler = "despeckler.cli:cli"
 [project.urls]
 Homepage = "https://github.com/opera-adt/despeckler"
 "Bug Tracker" = "https://github.com/opera-adt/despeckler/issues"
+Changelog = "https://github.com/opera-adt/despeckler/releases"
 
 [tool.maturin]
 python-source = "python"

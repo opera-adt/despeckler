@@ -378,7 +378,7 @@ pixi run lab          # JupyterLab
    to 3.14. If the change touches the build (`src/`, `python/`, `tests/`, `Cargo.toml`, `pyproject.toml`),
    CI also builds and tests the release wheels, without publishing them.
 3. Merge once CI passes and the change is reviewed. Write the pull request title for a user: it becomes a
-   line in the release notes.
+   line in the release notes, linked to the pull request, whose description holds the details.
 
 Every merge has passed CI, so `main` is always releasable. A release is then just a choice of commit. There
 is no version number to bump and no changelog file: the version comes from the tag and the notes from the
@@ -386,12 +386,13 @@ pull request titles.
 
 ### Cutting a release
 
-1. On GitHub, draft a new release. In it, create the tag `vX.Y.Z` on `main` and click **Generate release
-   notes**. The notes list the titles of the pull requests merged since the last release. `.github/release.yml`
-   leaves out the monthly lockfile updates and pull requests from dependabot and pre-commit-ci.
-2. Publish the release. `pypi-release.yml` checks that the tag matches the version, points the README's
-   images at the tag, builds and tests a wheel per platform and the sdist, publishes them to PyPI and attaches
-   them to the release.
+1. On GitHub, draft a new release. In it, create the tag `vX.Y.Z` on `main`, or on the commit you want
+   released, and click **Generate release notes**. The notes list the titles of the pull requests merged since
+   the last release. `.github/release.yml` leaves out the monthly lockfile updates and pull requests from
+   dependabot and pre-commit-ci. Edit the draft if a title needs it.
+2. Publish the release. Merging never releases anything; only publishing does. `pypi-release.yml` checks that
+   the tag matches the version, points the README's images at the tag, builds and tests a wheel per platform
+   and the sdist, publishes them to PyPI and attaches them to the release.
 
 ### Versions
 
