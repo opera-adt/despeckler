@@ -10,9 +10,9 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "bm3d_core"
-version = "0.14.0"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b515e7cf0b2dda9b464e3522dd1d03d2a4599ea15baa30c8dabab2bcbb39de08"
+checksum = "a910b2480072d2bce36733e9e607403789917b72157976e4822e4b811094319f"
 dependencies = [
  "ndarray",
  "num-traits",
