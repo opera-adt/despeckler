@@ -19,7 +19,7 @@ default = ["python"]
 python = ["dep:numpy", "dep:pyo3"]
 
 [dependencies]
-bm3d_core = "0.14"
+bm3d_core = "0.16"
 ndarray = "0.17"
 numpy = { version = "0.29", optional = true }
 pyo3 = { version = "0.29", features = ["abi3-py311"], optional = true }
